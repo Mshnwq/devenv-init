@@ -7,7 +7,7 @@ if [[ ! -f "$DEVENV_STATE/.mc/config.json" ]]; then
 {
  "version": "10",
  "aliases": {
-   "local": {
+   "remote": {
      "url": "${S3_URL}",
      "accessKey": "${S3_ACCESS_KEY}",
      "secretKey": "${S3_SECRET_KEY}",
