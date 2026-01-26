@@ -1,56 +1,54 @@
 #!/usr/bin/env bash
-set -e
-
-tool="$1"
-
-# pick the right version command depending on the tool
-case "$tool" in
-  python)
-    include_tool=false
-    version_cmd="python --version"
-    ;;
-  go)
-    include_tool=false
-    version_cmd="go version"
-    ;;
-  node)
-    include_tool=true
-    version_cmd="node --version"
-    ;;
-  lua)
-    include_tool=true
-    version_cmd="lua -v 2>&1 | awk '{print \$2}'"
-    ;;
-  helm)
-    include_tool=true
-    version_cmd="helm version --short"
-    ;;
-  terraform)
-    include_tool=false
-    version_cmd="terraform -version | head -n 1"
-    ;;
-  opentofu)
-    include_tool=false
-    version_cmd="tofu -version | head -n 1"
-    ;;
-  *)
-    echo "Unknown tool: $tool"
-    exit 1
-    ;;
-esac
-
-# run the command and capture the version string
-version=$(eval "$version_cmd" 2>&1)
-display_version=$($include_tool && echo "${tool^} $version" || echo "$version")
+set -euo pipefail
 
 # ANSI colours
 CYAN='\033[1;36m'
 RESET='\033[0m'
 
-echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+get_version() {
+  case $1 in
+  python)
+    python --version
+    ;;
+  go)
+    go version
+    ;;
+  node)
+    node --version
+    return 1
+    ;;
+  lua)
+    lua -v | awk '{print $2}'
+    return 1
+    ;;
+  helm)
+    helm version --short
+    return 1
+    ;;
+  terraform)
+    terraform -version | head -n 1
+    ;;
+  opentofu)
+    tofu -version | head -n 1
+    ;;
+  *)
+    echo "Unknown tool: $1" >&2
+    exit 1
+    ;;
+  esac
+}
+
+# successful return means dont include tool name
+version=$(get_version "$1") && {
+  display_version="$version"
+} || display_version="${1^} $version"
+term_width=${COLUMNS:-$(tput cols 2>/dev/null || echo 60)}
+separator=$(printf '━%.0s' $(seq 1 "$term_width"))
+
+echo -e "${CYAN}${separator}${RESET}"
 echo -e "🚀 Development environment loaded!"
 echo ""
-echo -e "📦 ${display_version}"
+echo -e "📦 ${display_version:-ERROR}"
 echo ""
 echo -e "💡 Type 'help' to see available commands"
-echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${CYAN}${separator}${RESET}"
