@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -e
 
-mkdir -p output
+OUT="./output"
+
+[[ -d $OUT ]] || mkdir -p $OUT
 
 # First argument decides what to generate:
 # - "all": generate for all values-*.yaml
 # - otherwise: generate for that one (e.g. "test" => values-test.yaml)
 target="$1"
 
-if [ -z "$target" ]; then
+if [[ -z $target ]]; then
   echo "Usage: generate <all|name>"
   exit 1
 fi
@@ -28,14 +30,14 @@ render_chart() {
     --paging=never "output/$env.yaml"
 }
 
-if [ "$target" = "all" ]; then
+if [[ $target == "all" ]]; then
   for file in values-*.yaml; do
     val_env=$(echo "$file" | awk -F'values-|.yaml' '{print $2}')
     render_chart "$val_env" "$file"
   done
 else
   file="values-$target.yaml"
-  if [ ! -f "$file" ]; then
+  if [[ ! -f $file ]]; then
     echo "File $file not found"
     exit 1
   fi

@@ -6,8 +6,8 @@ PRINT_TEST=0
 TARGET=""
 CHART=""
 
-while [[ $# -gt 0 ]]; do
-  case "$1" in
+while (($# > 0)); do
+  case $1 in
   --print)
     PRINT_TEST=1
     shift
@@ -24,8 +24,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 # Change directory if --chart is provided
-if [ -n "$CHART" ]; then
-  if [ ! -d "charts/$CHART" ]; then
+if [[ -n $CHART ]]; then
+  if [[ ! -d "charts/$CHART" ]]; then
     echo "Error: chart 'charts/$CHART' not found"
     exit 1
   fi
@@ -44,18 +44,18 @@ run_test() {
   find "$SNAPSHOT_DIR" -name "$testname.yaml.snap" -delete
   helm unittest --color -f "$TEST_DIR/$testname.yaml" .
 
-  if [ "$PRINT_TEST" = "1" ]; then
+  if [[ $PRINT_TEST == "1" ]]; then
     bat --theme=base16 --show-all \
       --paging=never "$SNAPSHOT_DIR/$testname.yaml.snap"
   fi
 }
 
-if [ "$TARGET" = "all" ]; then
+if [[ $TARGET == "all" ]]; then
   for t in $tests; do
     run_test "$t"
   done
 else
-  if [ ! -f "$TEST_DIR/$TARGET.yaml" ]; then
+  if [[ ! -f "$TEST_DIR/$TARGET.yaml" ]]; then
     echo "Error: test '$TARGET' does not exist in $TEST_DIR"
     exit 1
   fi

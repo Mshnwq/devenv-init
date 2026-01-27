@@ -7,7 +7,7 @@ DOCKERFILE="./Dockerfile"
 
 usage() {
   cat <<EOF
-Usage: $0 [options]
+Usage: ${0##*/} [options]
 
 Options:
   --image-name NAME   Name:tag of the container image (default: $IMAGE_NAME)
@@ -18,31 +18,29 @@ EOF
 }
 
 # Parse arguments
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --image-name)
-      IMAGE_NAME="${2:-}"
-      if [[ -z "$IMAGE_NAME" ]]; then
-        echo "❌ Missing value for --image-name" >&2
-        exit 1
-      fi
-      shift 2
-      ;;
-    --dockerfile)
-      DOCKERFILE="${2:-}"
-      if [[ -z "$DOCKERFILE" ]]; then
-        echo "❌ Missing value for --dockerfile" >&2
-        exit 1
-      fi
-      shift 2
-      ;;
-    -h|--help)
-      usage
-      ;;
-    *)
-      echo "❌ Unknown option: $1" >&2
-      usage
-      ;;
+while (($# > 0)); do
+  case $1 in
+  --image-name)
+    IMAGE_NAME="${2:-}"
+    if [[ -z "$IMAGE_NAME" ]]; then
+      echo "❌ Missing value for --image-name" >&2
+      exit 1
+    fi
+    shift 2
+    ;;
+  --dockerfile)
+    DOCKERFILE="${2:-}"
+    if [[ -z "$DOCKERFILE" ]]; then
+      echo "❌ Missing value for --dockerfile" >&2
+      exit 1
+    fi
+    shift 2
+    ;;
+  -h | --help) usage ;;
+  *)
+    echo "❌ Unknown option: $1" >&2
+    usage
+    ;;
   esac
 done
 

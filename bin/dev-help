@@ -40,7 +40,3 @@ END {
   # bottom border
   printf "╰"; for (i = 0; i < w1; ++i) printf "─"; printf "┴"; for (i = 0; i < w2; ++i) printf "─"; printf "╯\n"
 }
-
-#/usr/bin/env bash
-
-#cowsay -f actually "HELLO $1"

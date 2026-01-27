@@ -5,26 +5,26 @@ set -euo pipefail
 COMPOSE_FILE="docker-compose.yml"
 
 # Parse optional arguments
-while [[ $# -gt 0 ]]; do
+while (($# > 0)); do
   case "$1" in
-    --file | -f)
-      COMPOSE_FILE="$2"
-      shift 2
-      ;;
-    up | down)
-      action="$1"
-      shift
-      ;;
-    *)
-      echo "❌ Unknown argument: $1" >&2
-      echo "Usage: $0 [--file PATH] {up|down}" >&2
-      exit 1
-      ;;
+  --file | -f)
+    COMPOSE_FILE="$2"
+    shift 2
+    ;;
+  up | down)
+    action="$1"
+    shift
+    ;;
+  *)
+    echo "❌ Unknown argument: $1" >&2
+    echo "Usage: $0 [--file PATH] {up|down}" >&2
+    exit 1
+    ;;
   esac
 done
 
 # Ensure action is set
-if [[ -z "${action:-}" ]]; then
+if [[ -z $action ]]; then
   echo "❌ You must specify 'up' or 'down'" >&2
   echo "Usage: $0 [--file PATH] {up|down}" >&2
   exit 1

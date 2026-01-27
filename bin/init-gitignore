@@ -3,20 +3,20 @@ set -e
 
 template="$1"
 
-if [ -z "$template" ]; then
+if [[ -z $template ]]; then
   echo "Usage: $0 <template>"
   exit 1
 fi
 
 # Ensure gibo is installed unless template is helm
-if [ "$template" != "helm" ] && ! command -v gibo >/dev/null 2>&1; then
+if [[ $template != "helm" ]] && ! command -v gibo >/dev/null 2>&1; then
   echo "gibo is not installed. Please install it first."
   exit 1
 fi
 
-if [ "$template" = "helm" ]; then
+if [[ $template == "helm" ]]; then
   # Append Helm ignores
-  cat >> .gitignore <<'EOF'
+  cat >>.gitignore <<'EOF'
 
 # Helm-specific ignores
 # Ignore Helm chart build artifacts
@@ -69,7 +69,7 @@ EOF
 
   echo "✅ .gitignore updated with Helm-specific ignores"
 
-  cat >> .helmignore <<'EOF'
+  cat >>.helmignore <<'EOF'
 # Patterns to ignore when building packages.
 # This supports shell glob matching, relative path matching, and
 # negation (prefixed with !). Only one pattern per line.
@@ -115,11 +115,11 @@ EOF
   echo "✅ .helmignore updated with Helm-specific ignores"
 else
   # Normal gibo template + custom ignores
-  echo "# Generated from gibo template: $template" >> .gitignore
-  gibo dump "$template" >> .gitignore
+  echo "# Generated from gibo template: $template" >>.gitignore
+  gibo dump "$template" >>.gitignore
 
   # Append custom env ignores
-  cat >> .gitignore <<'EOF'
+  cat >>.gitignore <<'EOF'
 
 .vscode/
 .idea/
