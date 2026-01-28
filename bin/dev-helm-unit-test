@@ -1,63 +1,96 @@
 #!/usr/bin/env bash
 set -e
 
-# Parse args
-PRINT_TEST=0
-TARGET=""
+TEST_DIR=unittests
+SNAPSHOT_DIR=$TEST_DIR/__snapshot__
+TARGET="all"
+PRINT=false
 CHART=""
+
+error() { echo "❌ Error: $1" >&2 && exit 1; }
+
+usage() {
+  cat <<-EOF
+	Usage: ${0##*/} [options]
+	
+	Run Helm chart unit tests with snapshot management.
+	
+	Options:
+	  -c, --chart CHART    Specify the chart to test (required if not in chart directory)
+	                       Note: If ran from within charts/CHART dir, arg is not needed
+	  -t, --target TEST    Targets a specific test in chart's $TEST_DIR
+	                       Default: runs all tests in chart's $TEST_DIR
+	  -p, --print          Print snapshot contents after test execution
+	  -h, --help           Display this help message and exit
+	
+	Examples:
+	  ${0##*/} -c nginx -t ingress -p
+	  ${0##*/} -c myapp                    # Test all files in charts/myapp/$TEST_DIR
+	  ${0##*/} -c myapp -t svc             # Test only charts/myapp/$TEST_DIR/svc.yaml 
+	  ${0##*/} -t svc.yaml -p              # Test svc.yaml and print snapshot
+	
+	Notes:
+	  - Snapshots are stored in $SNAPSHOT_DIR
+	  - Old snapshots are deleted before each test run
+	EOF
+}
 
 while (($# > 0)); do
   case $1 in
-  --print)
-    PRINT_TEST=1
-    shift
+  -c | --chart)
+    [[ -z $2 ]] && usage &&
+      error "--chart requires an argument"
+    CHART="$2" && shift 2
     ;;
-  --chart)
-    CHART="$2"
-    shift 2
+  -t | --target)
+    [[ -z $2 ]] && usage &&
+      error "--target requires an argument"
+    TARGET="$2" && shift 2
     ;;
-  *)
-    TARGET="$1"
-    shift
-    ;;
+  -p | --print) PRINT=true && shift ;;
+  -h | --help) usage && exit 0 ;;
+  *) usage && error "Unknown option: $1" ;;
   esac
 done
 
-# Change directory if --chart is provided
-if [[ -n $CHART ]]; then
-  if [[ ! -d "charts/$CHART" ]]; then
-    echo "Error: chart 'charts/$CHART' not found"
-    exit 1
+[[ -n $CHART ]] && {
+  if [[ -d "charts/$CHART" ]]; then
+    cd "charts/$CHART"
+  else
+    error "chart 'charts/$CHART' not found"
   fi
-  cd "charts/$CHART"
-fi
+}
 
-TEST_DIR=./unittests
-SNAPSHOT_DIR=$TEST_DIR/__snapshot__
-
-# Default: run all tests
-tests=$(find "$TEST_DIR" -name "*.yaml" | xargs -n1 basename | sed 's/\.yaml$//')
+[[ -d "$TEST_DIR" ]] ||
+  error "test directory '$TEST_DIR' not found"
 
 run_test() {
   local testname="$1"
 
-  find "$SNAPSHOT_DIR" -name "$testname.yaml.snap" -delete
-  helm unittest --color -f "$TEST_DIR/$testname.yaml" .
+  find "$SNAPSHOT_DIR" -name "$testname.snap" -delete
+  helm unittest --color -f "$TEST_DIR/$testname" .
 
-  if [[ $PRINT_TEST == "1" ]]; then
-    bat --theme=base16 --show-all \
-      --paging=never "$SNAPSHOT_DIR/$testname.yaml.snap"
+  if $PRINT; then
+    bat --theme=ansi --style=-numbers \
+      -AP "$SNAPSHOT_DIR/$testname.snap"
   fi
 }
 
 if [[ $TARGET == "all" ]]; then
-  for t in $tests; do
-    run_test "$t"
+  shopt -s nullglob
+  test_files=("$TEST_DIR"/*.yaml)
+  shopt -u nullglob
+
+  ((${#test_files[@]} == 0)) &&
+    error "no test files found in $TEST_DIR"
+
+  for test in "${test_files[@]}"; do
+    run_test "${test##*/}"
   done
 else
-  if [[ ! -f "$TEST_DIR/$TARGET.yaml" ]]; then
-    echo "Error: test '$TARGET' does not exist in $TEST_DIR"
-    exit 1
-  fi
+  # add .yaml if not present
+  [[ $TARGET == *.yaml ]] || TARGET="${TARGET}.yaml"
+  [[ -f "$TEST_DIR/$TARGET" ]] ||
+    error "test '$TARGET' does not exist in $TEST_DIR"
   run_test "$TARGET"
 fi
