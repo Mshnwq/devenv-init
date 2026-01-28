@@ -1,45 +1,146 @@
 #!/usr/bin/env bash
 set -e
 
-OUT="./output"
+TMP_DIR="tmpcharts"
+OUT_DIR="output"
+TARGET="all"
+TMP=false
+CHART=""
 
-[[ -d $OUT ]] || mkdir -p $OUT
+error() { echo "❌ Error: $1" >&2 && exit 1; }
 
-# First argument decides what to generate:
-# - "all": generate for all values-*.yaml
-# - otherwise: generate for that one (e.g. "test" => values-test.yaml)
-target="$1"
+usage() {
+  cat <<-EOF
+	Usage: ${0##*/} [options]
+	
+	Render Helm chart templates with values files and optionally split into individual manifest files.
+	
+	Options:
+	  -c, --chart CHART    Specify the chart to render (from charts/CHART directory)
+	                       If not specified, uses current directory
+	  -t, --target TARGET  Render specific environment (e.g., 'dev', 'prod')
+	                       Default: "all" (renders all values-*.yaml files)
+	  -p, --tmp            Split rendered manifests into separate files in $TMP_DIR
+	                       Without this flag, displays rendered output with bat
+	  -h, --help           Display this help message and exit
+	
+	Examples:
+	  ${0##*/}                              # Render all environments in current chart
+	  ${0##*/} -c myapp                     # Render all environments in charts/myapp
+	  ${0##*/} -t dev                       # Render only values-dev.yaml
+	  ${0##*/} -c myapp -t prod -p          # Render prod and split into tmpcharts/
+	  ${0##*/} --chart nginx --target staging --tmp
+	
+	Input:
+	  - Chart.yaml must exist with a 'name:' field
+	  - Values files must follow pattern: values-<env>.yaml (e.g., values-dev.yaml)
+	
+	Output:
+	  - Rendered YAML: $OUT_DIR/<env>.yaml
+	  - Split manifests (with -p): $TMP_DIR/<env>/<templates/manifest>.yaml
+	
+	Notes:
+	  - The script automatically creates output directories as needed
+	  - Without -p flag, output is displayed using 'bat' (if available)
+	  - Split manifests preserve the original chart template directory structure
+	EOF
+}
 
-if [[ -z $target ]]; then
-  echo "Usage: generate <all|name>"
-  exit 1
-fi
+while (($# > 0)); do
+  case $1 in
+  -c | --chart)
+    [[ -z $2 ]] && usage &&
+      error "--chart requires an argument"
+    CHART="$2" && shift 2
+    ;;
+  -t | --target)
+    [[ -z $2 ]] && usage &&
+      error "--target requires an argument"
+    TARGET="$2" && shift 2
+    ;;
+  -p | --tmp) TMP=true && shift ;;
+  -h | --help) usage && exit 0 ;;
+  *) usage && error "Unknown option: $1" ;;
+  esac
+done
 
+[[ -n $CHART ]] && {
+  if [[ -d "charts/$CHART" ]]; then
+    cd "charts/$CHART"
+  else
+    error "chart 'charts/$CHART' not found"
+  fi
+}
+
+[[ -f Chart.yaml ]] || error "Chart.yaml not found"
 # grab chart name from Chart.yaml (first 'name:' line)
 chart_name=$(awk '/^name:/ {print $2; exit}' Chart.yaml)
+[[ -z $chart_name ]] && error "no name in Chart.yaml"
 
-# small helper: run helm template for a given env/file
 render_chart() {
   local env="$1"
   local file="$2"
 
-  echo "Generating for $env..."
-  helm template "$chart_name" . -n "$env" \
-    --values "$file" >"output/$env.yaml"
-  bat --theme=base16 --show-all \
-    --paging=never "output/$env.yaml"
+  [[ -d $OUT_DIR ]] || mkdir -p $OUT_DIR
+  helm template "$chart_name" . --values "$file" \
+    --namespace "${chart_name}-${env}" >"$OUT_DIR/$env.yaml"
+  if ! $TMP; then
+    bat --theme=ansi --style=-numbers -AP "$OUT_DIR/$env.yaml"
+  fi
 }
 
-if [[ $target == "all" ]]; then
-  for file in values-*.yaml; do
-    val_env=$(echo "$file" | awk -F'values-|.yaml' '{print $2}')
-    render_chart "$val_env" "$file"
+render_tmpchart() {
+  local env_out env_file
+  env_out="$TMP_DIR/$1"
+  env_file="$OUT_DIR/$2"
+
+  [[ -d $env_out ]] || mkdir -p "$env_out"
+  [[ -f $env_file ]] || error "No generated $env_file"
+  mapfile -t manifests < <(grep "# Source:" "$env_file")
+  ((${#manifests[@]} == 0)) &&
+    error "No manifests found in $env_file"
+
+  for manifest in "${manifests[@]}"; do
+    save="/${manifest#*templates/}"
+    save_dir="${env_out}${save%/*}"
+    [[ -d $save_dir ]] || mkdir -p "$save_dir"
+    save_file="${env_out}${save}"
+    awk -v pattern="$manifest" '
+      $0 == pattern { found=1; print; next }
+      found && /^---$/ { exit }
+      found { print }
+    ' "$env_file" >"$save_file"
+    echo "  Created: $save_file"
+  done
+}
+
+if [[ $TARGET == "all" ]]; then
+  shopt -s nullglob
+  val_files=(values-*.yaml)
+  shopt -u nullglob
+
+  ((${#val_files[@]} == 0)) &&
+    error "no values-*.yaml files found in current directory"
+
+  for val_file in "${val_files[@]}"; do
+    val_env="${val_file#*-}"
+    echo "🔨 Rendering: $val_file → $OUT_DIR/$val_env"
+    render_chart "${val_env%.yaml}" "$val_file"
+    if $TMP; then
+      echo "📂 Splitting manifests to: $TMP_DIR/${val_env%.yaml}/"
+      render_tmpchart "${val_env%.yaml}" "$val_env"
+    fi
   done
 else
-  file="values-$target.yaml"
-  if [[ ! -f $file ]]; then
-    echo "File $file not found"
-    exit 1
+  val_file="values-$TARGET.yaml"
+  [[ -f $val_file ]] || error "values file not found: $val_file"
+
+  echo "🔨 Rendering: $val_file → $OUT_DIR/$TARGET.yaml"
+  render_chart "$TARGET" "$val_file"
+  if $TMP; then
+    echo "📂 Splitting manifests to: $TMP_DIR/$TARGET/"
+    render_tmpchart "$TARGET" "$TARGET.yaml"
   fi
-  render_chart "$target" "$file"
 fi
+
+echo "✅ Done!"
