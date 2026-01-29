@@ -31,6 +31,9 @@ get_version() {
   opentofu)
     tofu -version | head -n 1
     ;;
+  haskell)
+    ghc -V | awk '{ printf "%s %s\n", $4, $8 }'
+    ;;
   *)
     echo "Unknown tool: $1" >&2
     exit 1
