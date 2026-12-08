@@ -14,7 +14,7 @@ Options:
   --dockerfile FILE   Path to Dockerfile (default: $DOCKERFILE)
   -h, --help          Show this help message and exit
 EOF
-  exit 0
+  exit "${1:-0}"
 }
 
 # Parse arguments
@@ -39,7 +39,7 @@ while (($# > 0)); do
   -h | --help) usage ;;
   *)
     echo "❌ Unknown option: $1" >&2
-    usage
+    usage 1
     ;;
   esac
 done

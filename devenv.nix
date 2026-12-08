@@ -1,8 +1,7 @@
+# https://devenv.sh/basics/
+{ ... }:
 {
-  pkgs,
-  ...
-}:
-{
+  # https://devenv.sh/reference/options/#dotenvenable
   dotenv.enable = true;
   dotenv.disableHint = true;
   git-hooks.hooks = {

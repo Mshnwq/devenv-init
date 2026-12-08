@@ -1,6 +1,5 @@
 #!/usr/bin/env awk -f
 
-# THOUGHT FOR 1m 15s
 # draw-table: reads tab-separated lines and prints a Unicode box table
 BEGIN { FS="\t"; OFS=""; }
 {

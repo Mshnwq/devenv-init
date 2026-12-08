@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Default compose file
 COMPOSE_FILE="docker-compose.yml"
+action=""
 
 # Parse optional arguments
 while (($# > 0)); do
@@ -30,15 +31,17 @@ if [[ -z $action ]]; then
   exit 1
 fi
 
-# Pick docker-compose or podman-compose
-if command -v docker &>/dev/null; then
-  compose_cmd="docker-compose"
-elif command -v podman &>/dev/null; then
-  compose_cmd="podman-compose"
+# Pick a compose tool: the docker plugin, then the standalone binaries
+if command -v docker &>/dev/null && docker compose version &>/dev/null; then
+  compose_cmd=(docker compose)
+elif command -v docker-compose &>/dev/null; then
+  compose_cmd=(docker-compose)
+elif command -v podman-compose &>/dev/null; then
+  compose_cmd=(podman-compose)
 else
-  echo "❌ Neither docker nor podman is installed!" >&2
+  echo "❌ No compose tool found (docker compose, docker-compose, podman-compose)" >&2
   exit 1
 fi
 
-echo "▶ Using $compose_cmd with compose file: $COMPOSE_FILE ..."
-"$compose_cmd" -f "$COMPOSE_FILE" "$action"
+echo "▶ Using ${compose_cmd[*]} with compose file: $COMPOSE_FILE ..."
+"${compose_cmd[@]}" -f "$COMPOSE_FILE" "$action"

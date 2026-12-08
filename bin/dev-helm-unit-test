@@ -67,10 +67,11 @@ done
 run_test() {
   local testname="$1"
 
-  find "$SNAPSHOT_DIR" -name "$testname.snap" -delete
+  # rm -f: the snapshot dir doesn't exist before the first run
+  rm -f "$SNAPSHOT_DIR/$testname.snap"
   helm unittest --color -f "$TEST_DIR/$testname" .
 
-  if $PRINT; then
+  if $PRINT && [[ -f "$SNAPSHOT_DIR/$testname.snap" ]]; then
     bat --theme=ansi --style=-numbers \
       -AP "$SNAPSHOT_DIR/$testname.snap"
   fi

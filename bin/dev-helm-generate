@@ -96,22 +96,31 @@ render_tmpchart() {
 
   [[ -d $env_out ]] || mkdir -p "$env_out"
   [[ -f $env_file ]] || error "No generated $env_file"
-  mapfile -t manifests < <(grep "# Source:" "$env_file")
-  ((${#manifests[@]} == 0)) &&
+  grep -q "^# Source: " "$env_file" ||
     error "No manifests found in $env_file"
 
-  for manifest in "${manifests[@]}"; do
-    save="/${manifest#*templates/}"
-    save_dir="${env_out}${save%/*}"
-    [[ -d $save_dir ]] || mkdir -p "$save_dir"
-    save_file="${env_out}${save}"
-    awk -v pattern="$manifest" '
-      $0 == pattern { found=1; print; next }
-      found && /^---$/ { exit }
-      found { print }
-    ' "$env_file" >"$save_file"
-    echo "  Created: $save_file"
-  done
+  # One pass: every document goes to the file named by its "# Source:" line
+  # (path after templates/). A template that renders several documents (e.g.
+  # a range) gets all of them, separated by "---".
+  awk -v out="$env_out" '
+    /^# Source: / {
+      rel = substr($0, 11)
+      i = index(rel, "templates/")
+      if (i) rel = substr(rel, i + 10)
+      file = out "/" rel
+      if (file in seen) {
+        print "---" > file
+      } else {
+        seen[file] = 1
+        dir = file
+        sub(/\/[^\/]*$/, "", dir)
+        system("mkdir -p \047" dir "\047")
+        print "  Created: " file
+      }
+    }
+    /^---$/ { next }
+    file != "" { print > file }
+  ' "$env_file"
 }
 
 if [[ $TARGET == "all" ]]; then

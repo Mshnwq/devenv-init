@@ -53,12 +53,11 @@
               cp "$f" $out/bin/$(basename "$f")
               chmod +x $out/bin/$(basename "$f")
             done
-            # Wrap each script so dependecies are in PATH
+            # Wrap each script so its dependencies are in PATH
             for f in $out/bin/*; do
               wrapProgram "$f" \
                 --prefix PATH : ${
                   pkgs.lib.makeBinPath [
-                    pkgs.cowsay
                     pkgs.gibo
                     pkgs.bat
                     pkgs.jq
@@ -72,27 +71,24 @@
         glim = pkgs.writeShellApplication {
           name = "glim";
           text = ''
-            if [ -f .env ]; then
-              export "$(grep -v '^#' .env | grep -E 'GLIM_TOKEN|GLIM_SEARCH_FILTER' | xargs)"
+            # devenv's dotenv already exports these; outside it, read .env
+            if [ -z "''${GLIM_TOKEN:-}" ] && [ -f .env ]; then
+              set -a
+              # shellcheck disable=SC1090
+              . <(grep -E '^(export )?GLIM_(TOKEN|FILTER)=' .env || true)
+              set +a
             fi
-            base_config="${pkgs.writeText "glim.toml" ''
-              gitlab_url = "https://gitlab.com/api/v4"
-              gitlab_token = ""
-              search_filter = ""
-              animations = true
-            ''}"
-            config="$base_config"
-            if [ -n "$GLIM_TOKEN" ] || [ -n "$GLIM_FILTER" ]; then
-              config=$(mktemp)
-              cp "$base_config" "$config"
-              if [ -n "$GLIM_TOKEN" ]; then
-                sed -i "s|gitlab_token = \"\"|gitlab_token = \"$GLIM_TOKEN\"|" "$config"
-              fi
-              if [ -n "$GLIM_FILTER" ]; then
-                sed -i "s|search_filter = \"\"|search_filter = \"$GLIM_FILTER\"|" "$config"
-              fi
-            fi
-            exec ${glimOld}/bin/glim --config "$config" "$@"
+            # the config holds the token: keep it out of the store and
+            # delete it on exit (so no exec)
+            config=$(mktemp)
+            trap 'rm -f "$config"' EXIT
+            cat >"$config" <<EOF
+            gitlab_url = "https://gitlab.com/api/v4"
+            gitlab_token = "''${GLIM_TOKEN:-}"
+            search_filter = "''${GLIM_FILTER:-}"
+            animations = true
+            EOF
+            ${glimOld}/bin/glim --config "$config" "$@"
           '';
         };
 
@@ -114,7 +110,7 @@
           src = pkgs.fetchFromGitHub {
             owner = "Feel-ix-343";
             repo = "markdown-oxide";
-            rev = "46ecv5ca0cfdfc98c4e67395afa120cf6eb39743b";
+            rev = "46ec5ca0cfdfc98c4e67395afa120cf6eb39743b";
             hash = "sha256-+IQmBxS+Roxt2cqypf51loNvvs4rMizXKVMr+o08rck=";
           };
           cargoHash = "sha256-Ts+nuQkeZYvp1p8A0mv9SC83Ft/MjQQZG9eOlBFCkIg=";

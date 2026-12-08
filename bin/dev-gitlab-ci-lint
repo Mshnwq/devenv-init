@@ -4,7 +4,9 @@ set -euo pipefail
 
 # TODO: broken
 
-# Defaults
+# Defaults (token and project can also come from the environment / .env)
+TOKEN="${GITLAB_TOKEN:-}"
+PROJECT_ID="${GITLAB_PROJECT_ID:-}"
 CI_FILES=(".gitlab-ci.yml")
 SHOW_YAML=false
 COLOR=true
@@ -38,17 +40,23 @@ while (($# > 0)); do
     shift
     ;;
   *)
-    echo "Unknown argument: $1"
+    echo "Unknown argument: $1" >&2
     exit 1
     ;;
   esac
 done
 
-# Colors
-RED=$(tput setaf 1)
-YELLOW=$(tput setaf 3)
-GREEN=$(tput setaf 2)
-RESET=$(tput sgr0)
+if [[ -z $TOKEN || -z $PROJECT_ID ]]; then
+  echo "Usage: ${0##*/} --token TOKEN --project-id ID [--files F...] [--print] [--no-color]" >&2
+  echo "       (or set GITLAB_TOKEN and GITLAB_PROJECT_ID)" >&2
+  exit 1
+fi
+
+# Colors (plain ANSI: tput fails without a TERM, e.g. in CI)
+RED="" YELLOW="" GREEN="" RESET=""
+if $COLOR && [[ -t 1 ]]; then
+  RED=$'\e[31m' YELLOW=$'\e[33m' GREEN=$'\e[32m' RESET=$'\e[0m'
+fi
 
 # Expand globs and concatenate all YAML files
 ALL_YAML=""
@@ -74,6 +82,13 @@ RESPONSE=$(jq --null-input --arg yaml "$ALL_YAML" '{content:$yaml}' |
     --header 'Content-Type: application/json' \
     --data @-)
 
+# a non-lint reply (bad token, wrong project) has .message instead
+API_ERROR=$(echo "$RESPONSE" | jq -r '.message // .error // empty' 2>/dev/null || echo "$RESPONSE")
+if [[ -n $API_ERROR ]]; then
+  echo -e "${RED}GitLab API error:${RESET} $API_ERROR" >&2
+  exit 1
+fi
+
 VALID=$(echo "$RESPONSE" | jq -r '.valid')
 ERRORS=$(echo "$RESPONSE" | jq -r '.errors[]?')
 WARNINGS=$(echo "$RESPONSE" | jq -r '.warnings[]?')
@@ -98,4 +113,5 @@ if [[ $VALID == "true" ]]; then
   fi
 else
   echo -e "${RED}❌ CI Lint Invalid${RESET}"
+  exit 1
 fi
